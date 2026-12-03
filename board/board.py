@@ -37,3 +37,5 @@ class Board:
     def undo_visit(self, row, col):
         self.board[row][col] = -1
 
+    def reset_board(self):
+        self.board = [[-1 for _ in range(self.n)] for _ in range(self.n)]
