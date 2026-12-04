@@ -9,8 +9,8 @@ def chromosome_length(n: int) -> int:
     return n * n - 1
 
 
-def random_chromosome(n: int) -> Chromosome:
-    return [random.randrange(8) for _ in range(chromosome_length(n))]
+def random_chromosome(n: int, rng: random.Random) -> Chromosome:
+    return [rng.randrange(8) for _ in range(chromosome_length(n))]
 
 
 def decode(chromosome: Chromosome, n: int, start: Tuple[int, int] = (0, 0)) -> Tuple[List[Tuple[int, int]], Board]:
@@ -44,9 +44,8 @@ def random_start(n: int) -> Tuple[int, int]:
 
 
 def initial_population(n: int, pop_size: int, seed: int = None) -> List[Chromosome]:
-    if seed is not None:
-        random.seed(seed)
-    return [random_chromosome(n) for _ in range(pop_size)]
+    rng = random.Random(seed)
+    return [random_chromosome(n, rng) for _ in range(pop_size)]
 
 
 
@@ -89,7 +88,7 @@ def validate_path(path: List[Tuple[int, int]], n: int) -> bool:
 def run_tests() -> None:
 
     for n in (5, 6, 8):
-        ch = random_chromosome(n)
+        ch = random_chromosome(n, random.Random(1))
         assert len(ch) == n * n - 1 and all(0 <= g < 8 for g in ch)
 
 
@@ -145,18 +144,213 @@ def run_tests() -> None:
     assert stats["worst"] <= stats["avg"] <= stats["best"]
     print("All fitness tests passed.")
 
+def  tournament_selection(
+        population: List[Chromosome], 
+        fitnesses: List[float], 
+        tournament_size: int = 3
+) -> Chromosome:
 
+    if tournament_size < 1 or tournament_size > len(population):
+        raise ValueError("Invalid tournament size.")
+    
+    selected_indices = random.sample(
+        range(len(population)), 
+        tournament_size
+    )
 
-if __name__ == "__main__":
+    winner_index = max(
+        selected_indices, 
+        key=lambda i: fitnesses[i]
+    )
+
+    return population[winner_index]
+
+def single_point_crossover(
+        parent1: Chromosome,
+        parent2: Chromosome,
+        crossover_rate: float = 0.8
+    ) -> Tuple[Chromosome, Chromosome]:
+
+    if len(parent1) != len(parent2):
+        raise ValueError("Parents must be of the same length.")
+
+    if len(parent1) < 2:
+        raise ValueError("chromosomes must contain at least 2 genes.")
+
+    if random.random() > crossover_rate:
+        return parent1.copy(), parent2.copy()
+
+    point = random.randint(1, len(parent1) - 1)
+
+    child1 = parent1[:point] + parent2[point:]
+    child2 = parent2[:point] + parent1[point:]
+
+    return child1, child2
+
+def mutate(
+        chromosome: Chromosome,
+        mutation_rate: float = 0.05
+    ) -> Chromosome:
+
+    if not 0 <= mutation_rate <= 1:
+        raise ValueError("Mutation rate must be between 0 and 1.")
+
+    mutated = chromosome.copy()
+
+    for i in range(len(mutated)):
+        if random.random() < mutation_rate:
+            mutated[i] = random.randrange(0, 8)
+
+    return mutated
+
+def select_elites(population, fitnesses, elite_size = 1):
+
+    if len(population) != len(fitnesses):
+        raise ValueError("Population and fitnesses must have equal lengths.")
+
+    if not 1 <= elite_size <= len(population):
+        raise ValueError("Invalid elite size.")
+
+    sorted_indices = sorted(
+        range(len(population)),
+        key=lambda i: fitnesses[i], 
+        reverse=True
+    )
+
+    return [
+        population[i].copy() 
+        for i in sorted_indices[:elite_size]
+    ]
+
+def create_next_generation(
+        population,
+        fitnesses,
+        population_size,
+        elite_size,
+        mutation_rate
+):
+    new_population = select_elites(
+        population, 
+        fitnesses, 
+        elite_size
+    )
+
+    while len(new_population) < population_size:
+        parent1 = tournament_selection(population, fitnesses)
+        parent2 = tournament_selection(population, fitnesses)
+
+        child1, child2 = single_point_crossover(
+            parent1, 
+            parent2,
+            crossover_rate=0.8
+        )
+
+        child1 = mutate(child1, mutation_rate)
+        child2 = mutate(child2, mutation_rate)
+
+        new_population.append(child1)
+        if len(new_population) < population_size:
+            new_population.append(child2)
+
+    return new_population
+
+def should_terminate(best_fitness, generation, max_generations):
+    return generation >= max_generations or best_fitness >= 1.0
+
+def get_ga_parameters(n):
+
+    if n <= 6:
+        return {
+            "population_size": 30,
+            "elite_size": 2,
+            "mutation_rate": 0.05,
+            "max_generations": 1000
+        }
+
+    elif n <= 8:
+        return {
+            "population_size": 100,
+            "elite_size": 5,
+            "mutation_rate": 0.05,
+            "max_generations": 3000
+        }
+
+    else:
+        return {
+            "population_size": 150,
+            "elite_size": 8,
+            "mutation_rate": 0.03,
+            "max_generations": 5000
+        }
+
+def main():
     run_tests()
-    random.seed()
+
     n = int(input("\nEnter chessboard size n: "))
+
+    params = get_ga_parameters(n)
+
+    population_size = params["population_size"]
+    elite_size = params["elite_size"]
+    mutation_rate = params["mutation_rate"]
+    max_generations = params["max_generations"]
+
     start = random_start(n)
     print("Start square:", start)
-    pop = initial_population(n, pop_size=20)
-    fits = evaluate_population(pop, n, start)
-    print("Population stats:", population_stats(fits))
-    best = max(range(len(pop)), key=lambda i: fits[i])
-    path, board = decode(pop[best], n, start)
+
+    population = initial_population(n, population_size)
+
+    best_chromosome = None
+    best_fitness = 0.0
+    generation = 1
+
+    while True:
+        fitnesses = evaluate_population(population, n, start)
+        best_index = max(
+            range(len(population)),
+            key=lambda i: fitnesses[i]
+        )
+
+        current_best_fitness = fitnesses[best_index]
+
+        if current_best_fitness > best_fitness:
+            best_fitness = current_best_fitness
+            best_chromosome = population[best_index].copy()
+
+        print(
+            f"Generation {generation}: "
+            f"{population_stats(fitnesses)}"
+        )
+
+        if should_terminate(
+            best_fitness, 
+            generation, 
+            max_generations
+        ):
+            break
+        population = create_next_generation(
+            population = population, 
+            fitnesses = fitnesses, 
+            population_size = population_size, 
+            elite_size = elite_size, 
+            mutation_rate = mutation_rate
+        )
+
+        generation += 1
+
+    print("\nEvolution finished!")
+    print("Generations:", generation)
+    print("Best fitness:", best_fitness)
+
+    path, board = decode(best_chromosome, n, start)
+
     print(f"Best path covers {len(path)} of {n * n} squares:")
     board.display()
+
+    if best_fitness == 1.0:
+        print("A full knight's tour was found!")
+    else:
+        print("No complete knight's tour was found.")
+
+if __name__ == "__main__":
+    main()
