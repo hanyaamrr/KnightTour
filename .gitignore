@@ -2,4 +2,11 @@ venv/
 __pycache__/
 *.pyc
 .vscode/
+.idea/.venv/
+
+.venv/
 .idea/
+*.pyo
+*.pyd
+.pytest_cache/
+.DS_Store

@@ -4,6 +4,7 @@ import time
 
 from algorithms.basic_backtracking import solve_knights_tour
 from algorithms.heuristic_backtracking import heuristic_solve_knights_tour
+from algorithms.memetic_algorithm import solve_knights_tour_ma
 from board.board import Board
 
 def get_integer(prompt):
@@ -96,8 +97,10 @@ def main():
         return
 
     elif algorithm == 4:
-        print("\nMemetic Algorithm has not been implemented yet.")
-        return
+        print("\nRunning Memetic Algorithm...")
+        start_time = time.perf_counter()
+        result = solve_knights_tour_ma(board, start_row, start_col)
+        end_time = time.perf_counter()
 
     execution_time = end_time - start_time
 
