@@ -39,3 +39,12 @@ class Board:
 
     def reset_board(self):
         self.board = [[-1 for _ in range(self.n)] for _ in range(self.n)]
+
+    def has_possible_start(self, row, col):
+        if not (0 <= row < self.n and 0 <= col < self.n):
+            return False
+
+        if self.n % 2 == 1:
+            return (row + col) % 2 == 0
+
+        return True

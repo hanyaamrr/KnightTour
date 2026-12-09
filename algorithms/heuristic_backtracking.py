@@ -1,5 +1,5 @@
 
-def solve_knights_tour(board, start_row, start_col):
+def heuristic_solve_knights_tour(board, start_row, start_col):
     n = board.n
 
     board.visit_square(start_row, start_col, 0)

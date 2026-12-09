@@ -1,5 +1,4 @@
 
-
 def solve_knights_tour(board, start_row, start_col):
     n = board.n
 
