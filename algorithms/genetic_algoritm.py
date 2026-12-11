@@ -12,6 +12,7 @@ KNIGHT_MOVES = [
     (2, -1),  (2, 1)
 ]
 
+STAGNATION_LIMIT = 200
 
 def remaining_connectivity(path, n):
     visited = set(path)
@@ -302,6 +303,8 @@ def single_point_crossover(
 
     return child1, child2
 
+
+
 def mutate(
         chromosome: Chromosome,
         mutation_rate: float = 0.05
@@ -369,6 +372,32 @@ def create_next_generation(
 
     return new_population
 
+def restart_population(
+        population,
+        fitnesses,
+        n,
+        population_size,
+        elite_size,
+        best_chromosome
+):
+    elites = select_elites(
+        population,
+        fitnesses,
+        elite_size
+    )
+
+    if best_chromosome not in elites:
+        elites[-1] = best_chromosome.copy()
+
+    new_population = elites.copy()
+
+    rng = random.Random(random.getrandbits(64))
+
+    while len(new_population) < population_size:
+        new_population.append(random_chromosome(n, rng))
+
+    return new_population
+
 def should_terminate(best_fitness, generation, max_generations):
     return generation >= max_generations or best_fitness >= 1.0
 
@@ -383,8 +412,8 @@ def get_user_ga_parameters():
                 continue
 
             elite_size = int(input("Enter elite size: "))
-            if elite_size < 0 or elite_size >= population_size:
-                print("Elite size must be >= 0 and smaller than population size.")
+            if elite_size < 1 or elite_size >= population_size:
+                print("Elite size must be at least 1 and smaller than population size.")
                 continue
 
             mutation_rate = float(input("Enter mutation rate (0-1): "))
@@ -423,7 +452,9 @@ def main():
 
     start = random_start(n)
     # start = (0, 0)
+
     print("Start square:", start)
+    print("\nStagnation threshold:", STAGNATION_LIMIT)
 
     population = initial_population(n, population_size)
     # population = initial_population(
@@ -435,6 +466,9 @@ def main():
     best_chromosome = None
     best_fitness = 0.0
     generation = 1
+
+    last_improvement_generation = 1
+    restart_count = 0
 
     while True:
         fitnesses = evaluate_population(population, n, start)
@@ -449,6 +483,8 @@ def main():
             best_fitness = current_best_fitness
             best_chromosome = population[best_index].copy()
 
+            last_improvement_generation = generation
+
         print(
             f"Generation {generation}: "
             f"{population_stats(fitnesses)}"
@@ -460,19 +496,56 @@ def main():
             max_generations
         ):
             break
-        population = create_next_generation(
-            population = population, 
-            fitnesses = fitnesses, 
-            population_size = population_size, 
-            elite_size = elite_size, 
-            mutation_rate = mutation_rate
+
+        generations_without_improvement = (
+            generation - last_improvement_generation
         )
 
+        if generations_without_improvement >= STAGNATION_LIMIT:
+
+            print("\n========== STAGNATION DETECTED ==========")
+
+            print(
+                f"No improvement for "
+                f"{generations_without_improvement} genertations."
+            )
+
+            print("Restarting population...")
+
+            population = restart_population(
+                population=population,
+                fitnesses=fitnesses,
+                n=n,
+                population_size=population_size,
+                elite_size=elite_size,
+                best_chromosome=best_chromosome
+            )
+
+            restart_count += 1
+
+            print("Population restart:", restart_count)
+            print("Best fitness preserved:", best_fitness)
+
+            last_improvement_generation = generation
+
+        else:
+
+            population = create_next_generation(
+                        population = population, 
+                        fitnesses = fitnesses, 
+                        population_size = population_size, 
+                        elite_size = elite_size, 
+                        mutation_rate = mutation_rate
+                    )
+            
         generation += 1
 
-    print("\nEvolution finished!")
+    print("\n========== EVOLUTION FINISHED ==========")
+
     print("Generations:", generation)
     print("Best fitness:", best_fitness)
+
+    print("Population restarts:", restart_count)
 
     path, board = decode(best_chromosome, n, start)
 
