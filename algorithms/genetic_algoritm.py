@@ -48,52 +48,6 @@ def remaining_connectivity(path, n):
     return 1.0 / components
 
 
-    
-def endpoint_distance(
-    path: List[Tuple[int, int]],
-    n: int
-) -> int:
-    """
-    Find the shortest knight-move distance from the current endpoint
-    to any unvisited square, using the full board graph.
-
-    Note: this is only a tie-breaker. The BFS may pass through already
-    visited squares, so this distance does not guarantee that the path
-    can legally continue from its endpoint.
-    """
-    visited = set(path)
-    unvisited = {
-        (r, c)
-        for r in range(n)
-        for c in range(n)
-        if (r, c) not in visited
-    }
-
-    if not unvisited:
-        return 0
-
-    start = path[-1]
-    queue = deque([(start, 0)])
-    seen = {start}
-
-    while queue:
-        (r, c), distance = queue.popleft()
-
-        if (r, c) in unvisited:
-            return distance
-
-        for dr, dc in KNIGHT_MOVES:
-            nr, nc = r + dr, c + dc
-            neighbor = (nr, nc)
-
-            if 0 <= nr < n and 0 <= nc < n and neighbor not in seen:
-                seen.add(neighbor)
-                queue.append((neighbor, distance + 1))
-
-    # A knight graph on a normal board may have disconnected special
-    # cases for tiny board sizes. Return a large distance if unreachable.
-    return n * n
-
 Chromosome = List[int]
 
 def chromosome_length(n: int) -> int:
@@ -419,18 +373,18 @@ def main():
     mutation_rate = params["mutation_rate"]
     max_generations = params["max_generations"]
 
-    # random.seed(42)
+    random.seed(42)
 
-    start = random_start(n)
-    # start = (0, 0)
+    # start = random_start(n)
+    start = (0, 0)
     print("Start square:", start)
 
-    population = initial_population(n, population_size)
-    # population = initial_population(
-    # n,
-    # population_size,
-    # seed=42
-    # )
+    # population = initial_population(n, population_size)
+    population = initial_population(
+    n,
+    population_size,
+    seed=42
+    )
 
     best_chromosome = None
     best_fitness = 0.0
