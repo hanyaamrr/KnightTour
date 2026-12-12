@@ -1,9 +1,8 @@
 import random
+import time
 from typing import List, Tuple
 from board.board import Board
 from collections import deque
-
-
 
 KNIGHT_MOVES = [
     (-2, -1), (-2, 1),
@@ -11,8 +10,6 @@ KNIGHT_MOVES = [
     (1, -2),  (1, 2),
     (2, -1),  (2, 1)
 ]
-
-STAGNATION_LIMIT = 200
 
 def remaining_connectivity(path, n):
     visited = set(path)
@@ -386,21 +383,26 @@ def get_user_ga_parameters():
                 print("Maximum generations must be greater than 0.")
                 continue
 
+            stagnation_limit = int(input("Enter stagnation limit: "))
+
+            if stagnation_limit <= 0:
+                print("Stagnation limit must be greater than 0.")
+                continue
+
             return {
                 "population_size": population_size,
                 "elite_size": elite_size,
                 "mutation_rate": mutation_rate,
                 "crossover_rate": crossover_rate,
-                "max_generations": max_generations
+                "max_generations": max_generations,
+                "stagnation_limit": stagnation_limit
             }
 
         except ValueError:
             print("Invalid input! Please enter a valid number.")
 
-def main():
+def run_genetic_algorithm(n, start):
     run_tests()
-
-    n = int(input("\nEnter chessboard size n: "))
 
     params = get_user_ga_parameters()
 
@@ -409,71 +411,65 @@ def main():
     mutation_rate = params["mutation_rate"]
     crossover_rate = params["crossover_rate"]
     max_generations = params["max_generations"]
+    stagnation_limit = params["stagnation_limit"]
 
-    # random.seed(42)
-    # start = (0, 0)
-
-    start = random_start(n)
-    
     print("Start square:", start)
-    print("\nStagnation threshold:", STAGNATION_LIMIT)
-
+    print("\nStagnation threshold:", stagnation_limit)
+    
     # population = initial_population(n, population_size)
-    population = initial_population(
-    n,
-    population_size,
-    seed=42
-    )
-
+    population = initial_population(n, population_size)
+    
     best_chromosome = None
     best_fitness = 0.0
     generation = 1
-
+    
     last_improvement_generation = 1
     restart_count = 0
 
+    start_time = time.perf_counter()
+    
     while True:
         fitnesses = evaluate_population(population, n, start)
         best_index = max(
             range(len(population)),
             key=lambda i: fitnesses[i]
         )
-
+    
         current_best_fitness = fitnesses[best_index]
-
+    
         if current_best_fitness > best_fitness:
             best_fitness = current_best_fitness
             best_chromosome = population[best_index].copy()
-
+    
             last_improvement_generation = generation
-
+    
         print(
             f"Generation {generation}: "
             f"{population_stats(fitnesses)}"
         )
-
+    
         if should_terminate(
             best_fitness, 
             generation, 
             max_generations
         ):
             break
-
+    
         generations_without_improvement = (
             generation - last_improvement_generation
         )
-
-        if generations_without_improvement >= STAGNATION_LIMIT:
-
+    
+        if generations_without_improvement >= stagnation_limit:
+    
             print("\n========== STAGNATION DETECTED ==========")
-
+    
             print(
                 f"No improvement for "
                 f"{generations_without_improvement} genertations."
             )
-
+    
             print("Restarting population...")
-
+    
             population = restart_population(
                 population=population,
                 fitnesses=fitnesses,
@@ -482,16 +478,16 @@ def main():
                 elite_size=elite_size,
                 best_chromosome=best_chromosome
             )
-
+    
             restart_count += 1
-
+    
             print("Population restart:", restart_count)
             print("Best fitness preserved:", best_fitness)
-
+    
             last_improvement_generation = generation
-
+    
         else:
-
+    
             population = create_next_generation(
                         population = population, 
                         fitnesses = fitnesses, 
@@ -500,25 +496,32 @@ def main():
                         mutation_rate = mutation_rate,
                         crossover_rate=crossover_rate
                     )
-            
+                
         generation += 1
 
+    end_time = time.perf_counter()
+    
     print("\n========== EVOLUTION FINISHED ==========")
 
+    print(f"\nExecution time: {end_time - start_time:.6f} seconds")
     print("Generations:", generation)
     print("Best fitness:", best_fitness)
-
+    
     print("Population restarts:", restart_count)
-
+    
     path, board = decode(best_chromosome, n, start)
-
+    
     print(f"Best path covers {len(path)} of {n * n} squares:")
     board.display()
-
+    
     if best_fitness == 1.0:
         print("A full knight's tour was found!")
     else:
         print("No complete knight's tour was found.")
 
+    return best_fitness == 1.0
+
 if __name__ == "__main__":
-    main()
+    n = int(input("Enter chessboard size n: "))
+    start = random_start(n)
+    run_genetic_algorithm(n, start)
