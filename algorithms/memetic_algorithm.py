@@ -1,11 +1,12 @@
 import random
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from algorithms.genetic_algoritm import (
     Chromosome,
     decode,
     initial_population,
     mutate,
+    population_stats,
     random_chromosome,
     select_elites,
     should_terminate,
@@ -16,7 +17,7 @@ from board.board import Board
 
 
 def get_ma_parameters(n: int) -> Dict[str, float]:
-    """Return tuned Memetic Algorithm hyperparameters for board size n."""
+    """Return default tuned Memetic Algorithm hyperparameters for board size n."""
     # Smaller populations & generation caps than pure GA because local_search
     # refines every individual each generation.
     if n <= 6:
@@ -24,6 +25,7 @@ def get_ma_parameters(n: int) -> Dict[str, float]:
             "population_size": 20,
             "elite_size": 2,
             "mutation_rate": 0.05,
+            "crossover_rate": 0.8,
             "max_generations": 200,
             "ls_steps": 15,         # Max 1-opt hill-climbing iterations per individual
             "ls_window": 5,         # How many moves back from the dead end to tweak
@@ -34,6 +36,7 @@ def get_ma_parameters(n: int) -> Dict[str, float]:
             "population_size": 35,
             "elite_size": 3,
             "mutation_rate": 0.05,
+            "crossover_rate": 0.8,
             "max_generations": 400,
             "ls_steps": 20,
             "ls_window": 6,
@@ -44,11 +47,74 @@ def get_ma_parameters(n: int) -> Dict[str, float]:
             "population_size": 50,
             "elite_size": 4,
             "mutation_rate": 0.05,
+            "crossover_rate": 0.8,
             "max_generations": 500,
             "ls_steps": 25,
             "ls_window": 6,
             "stagnation_limit": 30,
         }
+
+
+def get_user_ma_parameters() -> Dict[str, float]:
+    """Prompt the user for Memetic Algorithm parameters with input validation."""
+    print("\n========== Memetic Algorithm Settings ==========")
+
+    # Loop until all inputs are valid numbers within their required ranges.
+    while True:
+        try:
+            population_size = int(input("Enter population size: "))
+            if population_size <= 0:
+                print("Population size must be greater than 0.")
+                continue
+
+            elite_size = int(input("Enter elite size: "))
+            if elite_size < 1 or elite_size >= population_size:
+                print("Elite size must be at least 1 and smaller than population size.")
+                continue
+
+            mutation_rate = float(input("Enter mutation rate (0-1): "))
+            if not 0 <= mutation_rate <= 1:
+                print("Mutation rate must be between 0 and 1.")
+                continue
+
+            crossover_rate = float(input("Enter crossover rate (0-1): "))
+            if not 0 <= crossover_rate <= 1:
+                print("Crossover rate must be between 0 and 1.")
+                continue
+
+            max_generations = int(input("Enter maximum generations: "))
+            if max_generations <= 0:
+                print("Maximum generations must be greater than 0.")
+                continue
+
+            stagnation_limit = int(input("Enter stagnation limit: "))
+            if stagnation_limit <= 0:
+                print("Stagnation limit must be greater than 0.")
+                continue
+
+            ls_steps = int(input("Enter local search steps (1-opt iterations): "))
+            if ls_steps <= 0:
+                print("Local search steps must be greater than 0.")
+                continue
+
+            ls_window = int(input("Enter local search window size: "))
+            if ls_window <= 0:
+                print("Local search window size must be greater than 0.")
+                continue
+
+            return {
+                "population_size": population_size,
+                "elite_size": elite_size,
+                "mutation_rate": mutation_rate,
+                "crossover_rate": crossover_rate,
+                "max_generations": max_generations,
+                "stagnation_limit": stagnation_limit,
+                "ls_steps": ls_steps,
+                "ls_window": ls_window,
+            }
+
+        except ValueError:
+            print("Invalid input! Please enter a valid number.")
 
 
 def ma_fitness(path: List[Tuple[int, int]], board: Board, n: int) -> float:
@@ -280,15 +346,25 @@ def local_search(
     return current, ma_fitness(path, board, n)
 
 
-def solve_knights_tour_ma(board: Board, start_row: int, start_col: int) -> bool:
-    """Solve the Knight's Tour using a Memetic Algorithm (GA + Hill Climbing)."""
+def solve_knights_tour_ma(
+    board: Board,
+    start_row: int,
+    start_col: int,
+    params: Optional[Dict[str, float]] = None,
+) -> bool:
+    """Solve the Knight's Tour using a Memetic Algorithm (GA + Hill Climbing + Warnsdorff)."""
     n = board.n
     start = (start_row, start_col)
-    params = get_ma_parameters(n)
+
+    # Prompt the user for parameters (matching GA's interactive flow) unless
+    # a parameter dictionary was explicitly passed in.
+    if params is None:
+        params = get_user_ma_parameters()
 
     population_size = int(params["population_size"])
     elite_size = int(params["elite_size"])
     mutation_rate = float(params["mutation_rate"])
+    crossover_rate = float(params["crossover_rate"])
     max_generations = int(params["max_generations"])
     ls_steps = int(params["ls_steps"])
     ls_window = int(params["ls_window"])
@@ -308,10 +384,11 @@ def solve_knights_tour_ma(board: Board, start_row: int, start_col: int) -> bool:
 
     best_chromosome = population[0].copy()
     best_fitness = 0.0
-    generation = 0
+    generation = 1            # 1-indexed generation counter to match GA output
     stagnation_count = 0
+    restart_count = 0
 
-    while not should_terminate(best_fitness, generation, max_generations):
+    while True:
         # Find the index of the highest-fitness individual in the current generation.
         gen_best_idx = max(range(len(population)), key=lambda i: fitnesses[i])
         if fitnesses[gen_best_idx] > best_fitness:
@@ -321,16 +398,20 @@ def solve_knights_tour_ma(board: Board, start_row: int, start_col: int) -> bool:
         else:
             stagnation_count += 1
 
-        # If a full tour is found, write its move numbers (0 .. n*n-1) onto board.
-        if best_fitness >= 1.0:
-            path, _ = decode(best_chromosome, n, start)
-            for step, (r, c) in enumerate(path):
-                board.visit_square(r, c, step)
-            return True
+        # Print best, average, and worst fitness for every generation (same format as GA).
+        print(f"Generation {generation}: {population_stats(fitnesses)}")
+
+        # Stop if a full tour is found or we hit the generation limit.
+        if should_terminate(best_fitness, generation, max_generations):
+            break
 
         # Stagnation restart: keep top 1-2 elites and replace the rest with fresh
         # random chromosomes refined by local_search to escape local optima.
         if stagnation_count >= stagnation_limit:
+            print("\n========== STAGNATION DETECTED ==========")
+            print(f"No improvement for {stagnation_count} generations.")
+            print("Restarting population...")
+
             elites = select_elites(population, fitnesses, min(elite_size, 2))
             # *decode(...) unpacks the (path, board) tuple as the first two args to ma_fitness.
             elite_fits = [
@@ -354,7 +435,10 @@ def solve_knights_tour_ma(board: Board, start_row: int, start_col: int) -> bool:
 
             population = new_population
             fitnesses = new_fitnesses
+            restart_count += 1
             stagnation_count = 0
+            print("Population restart:", restart_count)
+            print("Best fitness preserved:", best_fitness)
             generation += 1
             continue
 
@@ -373,7 +457,7 @@ def solve_knights_tour_ma(board: Board, start_row: int, start_col: int) -> bool:
             parent2 = tournament_selection(population, fitnesses)
 
             child1, child2 = single_point_crossover(
-                parent1, parent2, crossover_rate=0.8
+                parent1, parent2, crossover_rate=crossover_rate
             )
 
             for child in (child1, child2):
@@ -397,5 +481,17 @@ def solve_knights_tour_ma(board: Board, start_row: int, start_col: int) -> bool:
         population = new_population
         fitnesses = new_fitnesses
         generation += 1
+
+    print("\n========== EVOLUTION FINISHED ==========")
+    print("Generations:", generation)
+    print("Best fitness:", best_fitness)
+    print("Population restarts:", restart_count)
+
+    # If a full tour was found, write its move numbers (0 .. n*n-1) onto board.
+    if best_fitness >= 1.0:
+        path, _ = decode(best_chromosome, n, start)
+        for step, (r, c) in enumerate(path):
+            board.visit_square(r, c, step)
+        return True
 
     return False
