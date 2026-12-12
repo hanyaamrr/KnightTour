@@ -257,8 +257,6 @@ def single_point_crossover(
 
     return child1, child2
 
-
-
 def mutate(
         chromosome: Chromosome,
         mutation_rate: float = 0.05
@@ -299,7 +297,8 @@ def create_next_generation(
         fitnesses,
         population_size,
         elite_size,
-        mutation_rate
+        mutation_rate,
+        crossover_rate=0.8
 ):
     new_population = select_elites(
         population, 
@@ -314,13 +313,14 @@ def create_next_generation(
         child1, child2 = single_point_crossover(
             parent1, 
             parent2,
-            crossover_rate=0.8
+            crossover_rate=crossover_rate
         )
 
         child1 = mutate(child1, mutation_rate)
         child2 = mutate(child2, mutation_rate)
 
         new_population.append(child1)
+
         if len(new_population) < population_size:
             new_population.append(child2)
 
@@ -375,6 +375,12 @@ def get_user_ga_parameters():
                 print("Mutation rate must be between 0 and 1.")
                 continue
 
+            crossover_rate = float(input("Enter crossover rate (0-1): "))
+
+            if not 0 <= crossover_rate <=1:
+                print("Crossover rate must be between 0 and 1.")
+                continue
+
             max_generations = int(input("Enter maximum generations: "))
             if max_generations <= 0:
                 print("Maximum generations must be greater than 0.")
@@ -384,6 +390,7 @@ def get_user_ga_parameters():
                 "population_size": population_size,
                 "elite_size": elite_size,
                 "mutation_rate": mutation_rate,
+                "crossover_rate": crossover_rate,
                 "max_generations": max_generations
             }
 
@@ -400,12 +407,14 @@ def main():
     population_size = params["population_size"]
     elite_size = params["elite_size"]
     mutation_rate = params["mutation_rate"]
+    crossover_rate = params["crossover_rate"]
     max_generations = params["max_generations"]
 
-    random.seed(42)
+    # random.seed(42)
+    # start = (0, 0)
 
-    # start = random_start(n)
-    start = (0, 0)
+    start = random_start(n)
+    
     print("Start square:", start)
     print("\nStagnation threshold:", STAGNATION_LIMIT)
 
@@ -488,7 +497,8 @@ def main():
                         fitnesses = fitnesses, 
                         population_size = population_size, 
                         elite_size = elite_size, 
-                        mutation_rate = mutation_rate
+                        mutation_rate = mutation_rate,
+                        crossover_rate=crossover_rate
                     )
             
         generation += 1
