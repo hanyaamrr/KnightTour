@@ -351,7 +351,8 @@ def solve_knights_tour_ma(
     start_row: int,
     start_col: int,
     params: Optional[Dict[str, float]] = None,
-) -> bool:
+    history: Optional[list] = None,
+):
     """Solve the Knight's Tour using a Memetic Algorithm (GA + Hill Climbing + Warnsdorff)."""
     n = board.n
     start = (start_row, start_col)
@@ -400,6 +401,13 @@ def solve_knights_tour_ma(
 
         # Print best, average, and worst fitness for every generation (same format as GA).
         print(f"Generation {generation}: {population_stats(fitnesses)}")
+
+        if history is not None:
+            history.append((
+                best_fitness,
+                sum(fitnesses) / len(fitnesses),
+                min(fitnesses)
+            ))
 
         # Stop if a full tour is found or we hit the generation limit.
         if should_terminate(best_fitness, generation, max_generations):
@@ -488,10 +496,16 @@ def solve_knights_tour_ma(
     print("Population restarts:", restart_count)
 
     # If a full tour was found, write its move numbers (0 .. n*n-1) onto board.
-    if best_fitness >= 1.0:
-        path, _ = decode(best_chromosome, n, start)
-        for step, (r, c) in enumerate(path):
-            board.visit_square(r, c, step)
-        return True
+    # if best_fitness >= 1.0:
+    #     path, _ = decode(best_chromosome, n, start)
+    #     for step, (r, c) in enumerate(path):
+    #         board.visit_square(r, c, step)
+    #     return True
+
+    path, _ = decode(best_chromosome, n, start)
+    for step, (r, c) in enumerate(path):
+        board.visit_square(r, c, step)
+
+    return best_fitness >= 1.0, generation
 
     return False

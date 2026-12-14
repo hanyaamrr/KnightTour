@@ -9,6 +9,11 @@ from board.board import Board
 from algorithms.basic_backtracking import solve_knights_tour
 from algorithms.heuristic_backtracking import heuristic_solve_knights_tour
 from interface.visualization import BoardVisualization
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+
+from algorithms.genetic_algorithm import genetic_solve_knights_tour
+from algorithms.memetic_algorithm import solve_knights_tour_ma, get_ma_parameters
 
 
 class KnightsTourUI:
@@ -33,6 +38,10 @@ class KnightsTourUI:
         self.start_col = 0
         self.board = Board(5)
         self.solution_path = []
+        self.plot_path = []
+        self.history = []
+        self.plot_window = None
+        self.runs = {}
         self.solving = False
         self.locked = False
 
@@ -51,6 +60,16 @@ class KnightsTourUI:
         self.visualization = BoardVisualization(self)
         self.visualization.draw_board()
         self.board_size.trace_add("write", self.board_size_changed)
+
+        defaults = {
+            "Population size": "200", "Elite size": "5",
+            "Mutation rate": "0.05", "Crossover rate": "0.8",
+            "Max generations": "1000", "Stagnation limit": "50"
+        }
+        for name, value in defaults.items():
+            self.evolution_vars[name].set(value)
+
+        self.algorithm.trace_add("write", self.algorithm_changed)
 
     def build_interface(self):
         content = tk.Frame(self.root, bg=self.bg)
@@ -214,6 +233,20 @@ class KnightsTourUI:
             relief="flat", bd=0, padx=15, pady=9, cursor="hand2"
         ).pack(side="left", fill="x", expand=True, padx=(5, 0))
 
+        tk.Button(
+            self.controls, text="Plot", command=self.show_plot,
+            font=("Segoe UI", 10, "bold"),
+            bg=self.board_dark, fg="white",
+            relief="flat", bd=0, pady=9, cursor="hand2"
+        ).pack(fill="x")
+
+        tk.Button(
+            self.controls, text="Compare GA vs MA", command=self.show_comparison,
+            font=("Segoe UI", 10, "bold"),
+            bg=self.board_dark, fg="white",
+            relief="flat", bd=0, pady=9, cursor="hand2"
+        ).pack(fill="x", pady=(8, 0))
+
     def build_board(self, parent):
         top = tk.Frame(parent, bg=self.bg)
         top.pack(fill="x", padx=20, pady=18)
@@ -280,10 +313,17 @@ class KnightsTourUI:
         self.update_start_label()
         self.validation_label.config(text="")
         self.visualization.draw_board()
+        self.load_defaults()
 
     def clear_solution(self):
         self.solution_path = []
+        self.plot_path = []
+        self.history = []
         self.result.config(text="")
+
+        if self.plot_window is not None:
+            self.plot_window.destroy()
+            self.plot_window = None
 
     def update_start_label(self):
         self.start_label.config(
@@ -304,6 +344,7 @@ class KnightsTourUI:
         self.board = Board(n)
         self.start_row = self.start_col = 0
         self.clear_solution()
+        self.runs = {}
         self.update_start_label()
         self.status.config(text="Board reset!")
         self.validation_label.config(text="")
@@ -353,6 +394,81 @@ class KnightsTourUI:
             self.validation_label.config(text="")
             self.visualization.draw_board()
 
+    def algorithm_changed(self, *args):
+        self.validation_label.config(text="")
+        algorithm = self.algorithm.get()
+
+        if algorithm not in ("Genetic Algorithm", "Memetic Algorithm"):
+            self.evolution_section.pack_forget()
+            return
+
+        self.evolution_section.pack(fill="x", before=self.status)
+        for name in ("Local search steps", "Local search window"):
+            if algorithm == "Memetic Algorithm":
+                self.parameter_rows[name].pack(fill="x", pady=4)
+            else:
+                self.parameter_rows[name].pack_forget()
+
+        self.load_defaults()
+
+    def load_defaults(self):
+        if self.algorithm.get() == "Memetic Algorithm":
+            p = get_ma_parameters(self.board.n)
+        else:
+            p = {"population_size": 200, "elite_size": 5,
+                 "mutation_rate": 0.05, "crossover_rate": 0.8,
+                 "max_generations": 1000, "stagnation_limit": 50}
+
+        for name, variable in self.evolution_vars.items():
+            key = name.lower().replace(" ", "_")
+            key = key.replace("local_search", "ls")
+            variable.set(str(p.get(key, "")))
+        # self.parameter_rows["Local search steps"].pack_forget()
+        # self.parameter_rows["Local search window"].pack_forget()
+
+    def read_ga_parameters(self):
+        get = lambda name: self.evolution_vars[name].get()
+
+        try:
+            p = {
+                "population_size": int(get("Population size")),
+                "elite_size": int(get("Elite size")),
+                "mutation_rate": float(get("Mutation rate")),
+                "crossover_rate": float(get("Crossover rate")),
+                "max_generations": int(get("Max generations")),
+                "stagnation_limit": int(get("Stagnation limit"))
+            }
+        except ValueError:
+            error = "Enter valid numbers in all settings"
+        else:
+            if p["population_size"] < 3:
+                error = "Population size must be at least 3"
+            elif not 1 <= p["elite_size"] < p["population_size"]:
+                error = "Elite size must be 1 to population - 1"
+            elif not 0 <= p["mutation_rate"] <= 1:
+                error = "Mutation rate must be between 0 and 1"
+            elif not 0 <= p["crossover_rate"] <= 1:
+                error = "Crossover rate must be between 0 and 1"
+            elif p["max_generations"] <= 0 or p["stagnation_limit"] <= 0:
+                error = "Generations and stagnation must be above 0"
+            else:
+                if self.algorithm.get() != "Memetic Algorithm":
+                    return p
+                try:
+                    p["ls_steps"] = int(get("Local search steps"))
+                    p["ls_window"] = int(get("Local search window"))
+                except ValueError:
+                    error = "Enter valid local search numbers"
+                else:
+                    if p["ls_steps"] > 0 and p["ls_window"] > 0:
+                        return p
+                    error = "Local search values must be above 0"
+
+        self.validation_label.config(text=error)
+        return None
+
+    
+
     def solve(self):
         if self.solving:
             return
@@ -371,7 +487,29 @@ class KnightsTourUI:
             )
             return
 
+    #     self.validation_label.config(text="")
+    #     self.board = Board(n)
+    #     self.clear_solution()
+    #     self.solving = True
+    #     self.status.config(text="Solving...")
+    #     self.visualization.draw_board()
+
+    #     threading.Thread(
+    #         target=self.run_solver,
+    #         args=(algorithm, n),
+    #         daemon=True
+    #     ).start()
         self.validation_label.config(text="")
+        params = None
+
+        if algorithm in ("Genetic Algorithm", "Memetic Algorithm"):
+            params = self.read_ga_parameters()
+            if params is None:
+                return
+        # elif algorithm == "Memetic Algorithm":
+        #     self.validation_label.config(text="Memetic is not connected yet")
+        #     return
+
         self.board = Board(n)
         self.clear_solution()
         self.solving = True
@@ -380,16 +518,28 @@ class KnightsTourUI:
 
         threading.Thread(
             target=self.run_solver,
-            args=(algorithm, n),
+            args=(algorithm, n, params),
             daemon=True
         ).start()
 
-    def run_solver(self, algorithm, n):
+
+    def run_solver(self, algorithm, n, params):
         start_time = time.perf_counter()
+        generations = None
+        history = []
 
         if algorithm == "Backtracking Algorithm":
             success = solve_knights_tour(
                 self.board, self.start_row, self.start_col
+            )
+        elif algorithm == "Genetic Algorithm":
+            success,generations  = genetic_solve_knights_tour(
+                self.board, self.start_row, self.start_col,history=history, **params
+            )
+        elif algorithm == "Memetic Algorithm":
+            success, generations = solve_knights_tour_ma(
+                self.board, self.start_row, self.start_col,
+                params=params, history=history
             )
         else:
             success = heuristic_solve_knights_tour(
@@ -404,8 +554,16 @@ class KnightsTourUI:
             for col in range(n)
             if self.board.board[row][col] >= 0
         )
-        path = [(row, col) for move, row, col in path] if success else []
-
+        # path = [(row, col) for move, row, col in path] if success else []
+        full_path = [(row, col) for move, row, col in path]
+        path = full_path if success else []
+        self.root.after(0, setattr, self, "plot_path", full_path)
+        self.root.after(0, setattr, self, "history", history)
+        if history:
+            run = {"board": (n, self.start_row, self.start_col),
+                   "history": history, "time": execution_time,
+                   "generations": generations, "success": success}
+            self.root.after(0, self.runs.__setitem__, algorithm, run)
         self.root.after(0, setattr, self, "solving", False)
         self.root.after(0, setattr, self, "solution_path", path)
         self.root.after(0, setattr, self, "locked", True)
@@ -415,14 +573,118 @@ class KnightsTourUI:
                 text=f"Finished in {execution_time:.4f} seconds."
             )
         )
-        self.root.after(
-            0,
-            lambda: self.result.config(
-                text=f"Solution found: {len(path)} squares visited"
-                if success else "No solution found"
-            )
-        )
+        # self.root.after(
+        #     0,
+        #     lambda: self.result.config(
+        #         text=f"Solution found: {len(path)} squares visited"
+        #         if success else "No solution found"
+        #     )
+        # )
+
+        if success:
+            text = f"Solution found: {len(path)} squares visited"
+            if generations is not None:
+                text += f" in {generations} generations"
+        else:
+            text = "No solution found"
+            if generations is not None:
+                text += f" after {generations} generations"
+
+        self.root.after(0, lambda: self.result.config(text=text))
+
         self.root.after(0, self.visualization.draw_board)
+
+    def show_plot(self):
+        if self.solving or not self.plot_path:
+            messagebox.showinfo("Plot", "Press Solve first and wait for it to finish")
+            return
+
+        if self.plot_window is not None:
+            self.plot_window.destroy()
+
+        window = tk.Toplevel(self.root)
+        self.plot_window = window
+        window.title("Knight's Tour Plot")
+        figure = Figure(figsize=(11 if self.history else 6, 5.5))
+        count = 2 if self.history else 1
+
+        # board with the knight's path
+        n = self.board.n
+        ax = figure.add_subplot(1, count, 1)
+        ax.imshow([[(r + c) % 2 for c in range(n)] for r in range(n)],
+                  cmap="Greys", vmin=0, vmax=3)
+        rows, cols = zip(*self.plot_path)
+        ax.plot(cols, rows, color="tab:blue", marker="o")
+        for move, (r, c) in enumerate(self.plot_path):
+            ax.annotate(str(move), (c, r), textcoords="offset points",
+                        xytext=(5, 5), fontsize=8)
+        ax.set_title(f"Path: {len(self.plot_path)} of {n * n} squares")
+
+        # fitness over generations (genetic only)
+        if self.history:
+            best, average,worst  = zip(*self.history)
+            x = range(1, len(best) + 1)
+            graph = figure.add_subplot(1, 2, 2)
+            graph.plot(x, best, label="Best fitness", marker=".")
+            graph.plot(x, average, label="Average fitness", marker=".")
+            graph.plot(x, worst, label="Worst fitness", color="tab:red", marker=".")
+            graph.set_xlabel("Generation")
+            graph.set_ylabel("Fitness")
+            graph.set_title("Fitness per generation")
+            graph.legend()
+
+        figure.tight_layout()
+        canvas = FigureCanvasTkAgg(figure, master=window)
+        canvas.draw()
+        canvas.get_tk_widget().pack(fill="both", expand=True)
+
+    def show_comparison(self):
+        names = ("Genetic Algorithm", "Memetic Algorithm")
+        ga, ma = (self.runs.get(name) for name in names)
+
+        if self.solving or not ga or not ma or ga["board"] != ma["board"]:
+            messagebox.showinfo(
+                "Compare",
+                "Solve with both GA and MA on the same board size and start"
+            )
+            return
+
+        if self.plot_window is not None:
+            self.plot_window.destroy()
+        self.plot_window = window = tk.Toplevel(self.root)
+        window.title("GA vs MA")
+
+        figure = Figure(figsize=(12, 5))
+        grid = figure.add_gridspec(1, 3, width_ratios=[2.5, 1, 1])
+        graph = figure.add_subplot(grid[0])
+
+        for label, run, color in (("GA", ga, "tab:blue"), ("MA", ma, "tab:red")):
+            best, average, _ = zip(*run["history"])
+            x = range(1, len(best) + 1)
+            graph.plot(x, best, color=color, marker=".", label=f"{label} best")
+            graph.plot(x, average, color=color, linestyle="--",
+                       marker=".", label=f"{label} average")
+
+        graph.set_xlabel("Generation")
+        graph.set_ylabel("Fitness")
+        graph.set_title("Fitness per generation")
+        graph.legend()
+
+        labels = [f"{name}\n{'solved' if run['success'] else 'failed'}"
+                  for name, run in (("GA", ga), ("MA", ma))]
+
+        for column, key, title in ((1, "generations", "Generations"),
+                                   (2, "time", "Time (seconds)")):
+            ax = figure.add_subplot(grid[column])
+            bars = ax.bar(labels, [ga[key], ma[key]],
+                          color=["tab:blue", "tab:red"])
+            ax.bar_label(bars, fmt="%.3g")
+            ax.set_title(title)
+
+        figure.tight_layout()
+        canvas = FigureCanvasTkAgg(figure, master=window)
+        canvas.draw()
+        canvas.get_tk_widget().pack(fill="both", expand=True)
 
 
 if __name__ == "__main__":
