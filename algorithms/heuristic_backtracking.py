@@ -4,7 +4,7 @@ def heuristic_solve_knights_tour(board, start_row, start_col):
 
     board.visit_square(start_row, start_col, 0)
 
-    # to get the square closest to the edge and with the least amount of onward moves
+    # to get the square with the least amount of onward moves
     def get_priority(row, col):
 
         onward_moves = len(board.get_valid_moves(row, col))

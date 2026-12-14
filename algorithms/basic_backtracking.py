@@ -14,9 +14,7 @@ def solve_knights_tour(board, start_row, start_col):
 
         for next_row, next_col in valid_moves:
 
-            board.visit_square(
-                next_row, next_col, move_number + 1
-            )
+            board.visit_square(next_row, next_col, move_number + 1)
 
             if solve(next_row, next_col, move_number + 1):
                 return True

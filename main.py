@@ -5,7 +5,7 @@ from algorithms.basic_backtracking import solve_knights_tour
 from algorithms.heuristic_backtracking import heuristic_solve_knights_tour
 from algorithms.memetic_algorithm import solve_knights_tour_ma
 from board.board import Board
-from algorithms.genetic_algoritm import run_genetic_algorithm
+from algorithms.genetic_algorithm import run_genetic_algorithm
 
 def get_integer(prompt):
     while True:

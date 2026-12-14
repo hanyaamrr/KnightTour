@@ -1,7 +1,7 @@
 import random
 from typing import Dict, List, Optional, Tuple
 
-from algorithms.genetic_algoritm import (
+from algorithms.genetic_algorithm import (
     Chromosome,
     decode,
     initial_population,
