@@ -314,6 +314,7 @@ class KnightsTourUI:
         self.validation_label.config(text="")
         self.visualization.draw_board()
         self.load_defaults()
+        self.reset_board()
 
     def clear_solution(self):
         self.solution_path = []
@@ -487,18 +488,6 @@ class KnightsTourUI:
             )
             return
 
-    #     self.validation_label.config(text="")
-    #     self.board = Board(n)
-    #     self.clear_solution()
-    #     self.solving = True
-    #     self.status.config(text="Solving...")
-    #     self.visualization.draw_board()
-
-    #     threading.Thread(
-    #         target=self.run_solver,
-    #         args=(algorithm, n),
-    #         daemon=True
-    #     ).start()
         self.validation_label.config(text="")
         params = None
 
@@ -506,9 +495,6 @@ class KnightsTourUI:
             params = self.read_ga_parameters()
             if params is None:
                 return
-        # elif algorithm == "Memetic Algorithm":
-        #     self.validation_label.config(text="Memetic is not connected yet")
-        #     return
 
         self.board = Board(n)
         self.clear_solution()
@@ -521,7 +507,6 @@ class KnightsTourUI:
             args=(algorithm, n, params),
             daemon=True
         ).start()
-
 
     def run_solver(self, algorithm, n, params):
         start_time = time.perf_counter()
@@ -554,7 +539,7 @@ class KnightsTourUI:
             for col in range(n)
             if self.board.board[row][col] >= 0
         )
-        # path = [(row, col) for move, row, col in path] if success else []
+
         full_path = [(row, col) for move, row, col in path]
         path = full_path if success else []
         self.root.after(0, setattr, self, "plot_path", full_path)
@@ -573,13 +558,6 @@ class KnightsTourUI:
                 text=f"Finished in {execution_time:.4f} seconds."
             )
         )
-        # self.root.after(
-        #     0,
-        #     lambda: self.result.config(
-        #         text=f"Solution found: {len(path)} squares visited"
-        #         if success else "No solution found"
-        #     )
-        # )
 
         if success:
             text = f"Solution found: {len(path)} squares visited"

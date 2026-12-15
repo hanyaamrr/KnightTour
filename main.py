@@ -5,7 +5,7 @@ from algorithms.basic_backtracking import solve_knights_tour
 from algorithms.heuristic_backtracking import heuristic_solve_knights_tour
 from algorithms.memetic_algorithm import solve_knights_tour_ma
 from board.board import Board
-from algorithms.genetic_algorithm import run_genetic_algorithm
+from algorithms.genetic_algorithm import genetic_solve_knights_tour
 
 def get_integer(prompt):
     while True:
@@ -94,24 +94,21 @@ def main():
 
     elif algorithm == 3:
         print("\nRunning Genetic Algorithm...")
+        start_time = time.perf_counter()
 
-        result = run_genetic_algorithm(
-            n, 
-            (start_row, start_col)
+        result, generations = genetic_solve_knights_tour(
+            board,
+            start_row, start_col, 200, 5, 0.05, 0.8, 1000, 50
         )
-
-        if result:
-            print("\nSolution found!")
-        else:
-            print("\nNo complete solution found.")
-
-        return
+        end_time = time.perf_counter()
+        print(f"Generations: {generations}")
 
     elif algorithm == 4:
         print("\nRunning Memetic Algorithm...")
         start_time = time.perf_counter()
-        result = solve_knights_tour_ma(board, start_row, start_col)
+        result, generations = solve_knights_tour_ma(board, start_row, start_col)
         end_time = time.perf_counter()
+        print(f"Generations: {generations}")
 
     execution_time = end_time - start_time
 
