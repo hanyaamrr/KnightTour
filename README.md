@@ -94,7 +94,7 @@ KnightTour/
 ### 1. Clone the Repository
 
 ```bash
-git clone <https://github.com/hanyaamrr/KnightTour>
+git clone https://github.com/hanyaamrr/KnightTour
 ```
 
 ### 2. Navigate to the Project Directory
